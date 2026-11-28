@@ -29,21 +29,22 @@ void bme680_test(void *pvParameters)
 
     // Changes the oversampling rates to 4x oversampling for temperature
     // and 2x oversampling for humidity. Pressure measurement is skipped.
-    bme680_set_oversampling_rates(&sensor, BME680_OSR_4X, BME680_OSR_NONE, BME680_OSR_2X);
+    ESP_ERROR_CHECK(bme680_set_oversampling_rates(&sensor, BME680_OSR_4X, BME680_OSR_NONE,
+                                                  BME680_OSR_2X));
 
     // Change the IIR filter size for temperature and pressure to 7.
-    bme680_set_filter_size(&sensor, BME680_IIR_SIZE_7);
+    ESP_ERROR_CHECK(bme680_set_filter_size(&sensor, BME680_IIR_SIZE_7));
 
     // Change the heater profile 0 to 200 degree Celsius for 100 ms.
-    bme680_set_heater_profile(&sensor, 0, 200, 100);
-    bme680_use_heater_profile(&sensor, 0);
+    ESP_ERROR_CHECK(bme680_set_heater_profile(&sensor, 0, 200, 100));
+    ESP_ERROR_CHECK(bme680_use_heater_profile(&sensor, 0));
 
     // Set ambient temperature to 10 degree Celsius
-    bme680_set_ambient_temperature(&sensor, 10);
+    ESP_ERROR_CHECK(bme680_set_ambient_temperature(&sensor, 10));
 
     // as long as sensor configuration isn't changed, duration is constant
     uint32_t duration;
-    bme680_get_measurement_duration(&sensor, &duration);
+    ESP_ERROR_CHECK(bme680_get_measurement_duration(&sensor, &duration));
 
     TickType_t last_wakeup = xTaskGetTickCount();
 
