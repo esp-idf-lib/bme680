@@ -1,7 +1,7 @@
 ---
 name: bme680
 description: Driver for BME680 digital environmental sensor
-version: 1.0.8
+version: 1.0.9
 groups:
   - pressure
   - humidity
@@ -11,7 +11,6 @@ code_owners:
 depends:
   - i2cdev
   - log
-  - esp_idf_lib_helpers
 thread_safe: yes
 license: BSD-3-Clause
 copyrights:
