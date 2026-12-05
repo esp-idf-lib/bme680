@@ -10,7 +10,7 @@
  * 2. Redistributions in binary form must reproduce the above copyright notice,
  *    this list of conditions and the following disclaimer in the documentation
  *    and/or other materials provided with the distribution.
- * 3. Neither the name of the copyright holder nor the names of itscontributors
+ * 3. Neither the name of the copyright holder nor the names of its contributors
  *    may be used to endorse or promote products derived from this software without
  *    specific prior written permission.
  *
@@ -98,6 +98,8 @@
 #define BME680_REG_RAW_DATA_LEN     (BME680_REG_GAS_R_LSB_0 - BME680_REG_MEAS_STATUS_0 + 1)
 
 // calibration data registers
+#define BME680_HEATER_DURATION_MAX  4032    // ms, the largest value GAS_WAIT_x encodes
+
 #define BME680_REG_CD1_ADDR         0x89    // 25 byte calibration data
 #define BME680_REG_CD1_LEN          25
 #define BME680_REG_CD2_ADDR         0xe1    // 16 byte calibration data
@@ -337,7 +339,7 @@ static esp_err_t bme680_get_raw_data(bme680_t *dev, bme680_raw_data_t *raw_data)
 
 /**
  * @brief   Calculate temperature from raw temperature value
- * @ref     BME280 datasheet, page 50
+ * @ref     BME680 datasheet, page 50
  */
 static int16_t bme680_convert_temperature(bme680_t *dev, uint32_t raw_temperature)
 {
@@ -367,7 +369,7 @@ static int16_t bme680_convert_temperature(bme680_t *dev, uint32_t raw_temperatur
  * were replaced by shift operations for effeciency reasons.
  *
  * @ref         [BME680_diver](https://github.com/BoschSensortec/BME680_driver)
- * @ref         BME280 datasheet, page 50
+ * @ref         BME680 datasheet, page 50
  */
 static uint32_t bme680_convert_pressure(bme680_t *dev, uint32_t raw_pressure)
 {
@@ -687,7 +689,7 @@ esp_err_t bme680_force_measurement(bme680_t *dev)
 /**
  * @brief Estimate the measurement duration in RTOS ticks
  *
- * Timing formulas extracted from BME280 datasheet and test in some
+ * Timing formulas extracted from BME680 datasheet and test in some
  * experiments. They represent the maximum measurement duration.
  */
 esp_err_t bme680_get_measurement_duration(const bme680_t *dev, uint32_t *duration)
@@ -848,6 +850,16 @@ esp_err_t bme680_set_oversampling_rates(bme680_t *dev, bme680_oversampling_rate_
                                         bme680_oversampling_rate_t osp, bme680_oversampling_rate_t osh)
 {
     CHECK_ARG(dev);
+    CHECK_ARG((unsigned)ost <= BME680_OSR_16X && (unsigned)osp <= BME680_OSR_16X
+              && (unsigned)osh <= BME680_OSR_16X);
+
+    // pressure and humidity are compensated with the temperature of the same
+    // measurement cycle, the datasheet requires it to be measured
+    if (ost == BME680_OSR_NONE && (osp != BME680_OSR_NONE || osh != BME680_OSR_NONE))
+    {
+        ESP_LOGE(TAG, "Pressure and humidity need the temperature measurement");
+        return ESP_ERR_INVALID_ARG;
+    }
 
     bool ost_changed = dev->settings.osr_temperature != ost;
     bool osp_changed = dev->settings.osr_pressure != osp;
@@ -899,7 +911,7 @@ esp_err_t bme680_set_oversampling_rates(bme680_t *dev, bme680_oversampling_rate_
 
 esp_err_t bme680_set_filter_size(bme680_t *dev, bme680_filter_size_t size)
 {
-    CHECK_ARG(dev);
+    CHECK_ARG(dev && (unsigned)size <= BME680_IIR_SIZE_127);
 
     if (dev->settings.filter_size == size)
         return ESP_OK;
@@ -927,6 +939,8 @@ esp_err_t bme680_set_filter_size(bme680_t *dev, bme680_filter_size_t size)
 esp_err_t bme680_set_heater_profile(bme680_t *dev, uint8_t profile, uint16_t temperature, uint16_t duration)
 {
     CHECK_ARG(dev && profile < BME680_HEATER_PROFILES);
+    CHECK_ARG(temperature >= BME680_HEATER_TEMP_MIN && temperature <= BME680_HEATER_TEMP_MAX);
+    CHECK_ARG(duration > 0 && duration <= BME680_HEATER_DURATION_MAX);
 
     bool temperature_changed = dev->settings.heater_temperature[profile] != temperature;
     bool duration_changed = dev->settings.heater_duration[profile] != duration;
@@ -963,6 +977,13 @@ esp_err_t bme680_use_heater_profile(bme680_t *dev, int8_t profile)
     CHECK_ARG(dev);
     CHECK_ARG(profile >= -1 && profile < BME680_HEATER_PROFILES);
 
+    if (profile != BME680_HEATER_NOT_USED
+            && (!dev->settings.heater_temperature[profile] || !dev->settings.heater_duration[profile]))
+    {
+        ESP_LOGE(TAG, "Heater profile %d has not been configured", profile);
+        return ESP_ERR_INVALID_STATE;
+    }
+
     if (dev->settings.heater_profile == profile)
         return ESP_OK;
 
@@ -985,7 +1006,7 @@ esp_err_t bme680_use_heater_profile(bme680_t *dev, int8_t profile)
 
 esp_err_t bme680_set_ambient_temperature(bme680_t *dev, int16_t ambient)
 {
-    CHECK_ARG(dev);
+    CHECK_ARG(dev && ambient >= BME680_AMBIENT_TEMP_MIN && ambient <= BME680_AMBIENT_TEMP_MAX);
 
     if (dev->settings.ambient_temperature == ambient)
         return ESP_OK;

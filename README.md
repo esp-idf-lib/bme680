@@ -37,7 +37,10 @@ keeps its "invalid" marker: `INT16_MIN` for the temperature and `0` for the
 other three in the fixed structure, `-327.68f`, `0.0f`, `0.0f`, `0.0f` in the
 floating one. Ask for temperature, pressure and humidity through the
 oversampling settings — the sensor skips whatever is set to
-`BME680_OSR_NONE`.
+`BME680_OSR_NONE`. Temperature cannot be skipped while pressure or humidity is
+enabled: both are compensated with the temperature of the same cycle, so
+`bme680_set_oversampling_rates()` rejects that combination with
+`ESP_ERR_INVALID_ARG`.
 
 The gas resistance is not a calibrated quantity: it is a resistance in ohms
 that changes with the heater temperature, the humidity and the age of the
@@ -84,11 +87,13 @@ axes, an IIR filter of 3 and heater profile 0 set to 320 °C for 150 ms.
 
 The gas sensor needs a heater, and the heater is described by profiles 0…9.
 `bme680_set_heater_profile(dev, profile, temperature, duration)` stores a
-profile with a target of 200…400 °C and a duration in milliseconds, and
+profile with a target of 200…400 °C and a duration of 1…4032 ms, and
 `bme680_use_heater_profile(dev, profile)` selects the one used by the next
 cycle, or disables gas measurement with `BME680_HEATER_NOT_USED`. The values
 are written to the chip immediately, so changing a profile that is currently in
-use changes the next measurement.
+use changes the next measurement. Selecting a profile that was never
+configured returns `ESP_ERR_INVALID_STATE` instead of silently turning the gas
+measurement off.
 
 The chip reports two flags with every gas reading: whether the raw value is
 valid and whether the heater was stable during the measurement. The driver
@@ -101,7 +106,8 @@ settling.
 Pressure compensation uses the measured temperature of the same cycle, not this
 value. The ambient temperature is an input of the heater resistance calculator:
 the heater needs to know how warm the air around it is to reach its target.
-The default is 25 °C; `bme680_set_ambient_temperature()` stores a new value and
+The default is 25 °C; `bme680_set_ambient_temperature()` stores a new value in
+the range −40…85 °C (anything else is rejected with `ESP_ERR_INVALID_ARG`) and
 rewrites the resistance of every configured heater profile on the chip. The
 driver never updates it from the measured temperature by itself, so with large
 temperature swings the heater runs a little off its target.

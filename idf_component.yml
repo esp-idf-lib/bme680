@@ -1,5 +1,5 @@
 ---
-version: 1.0.9
+version: 1.0.10
 description: Driver for BME680 digital environmental sensor
 license: BSD-3-Clause
 dependencies:

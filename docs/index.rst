@@ -21,7 +21,9 @@ structure), humidity in %RH (×1000) and the gas resistance in ohms. An axis
 that was not measured keeps its invalid marker — ``INT16_MIN`` for the
 temperature and zero for the rest in ``bme680_values_fixed_t``, and
 ``-327.68f``/``0.0f`` in ``bme680_values_float_t``. The sensor skips whatever is
-set to ``BME680_OSR_NONE``.
+set to ``BME680_OSR_NONE``. Temperature cannot be skipped while pressure or
+humidity is enabled: both are compensated with the temperature of the same
+cycle, and ``bme680_set_oversampling_rates()`` rejects that combination.
 
 The gas resistance is not a calibrated quantity: it depends on the heater
 temperature, the humidity and the age of the sensor, so treat it as a relative
@@ -51,10 +53,11 @@ Gas measurement
 ---------------
 
 The heater is described by ten profiles. ``bme680_set_heater_profile()`` stores a
-target of 200…400 °C and a duration in milliseconds, and
+target of 200…400 °C and a duration of 1…4032 ms, and
 ``bme680_use_heater_profile()`` selects the profile used by the next cycle or
 disables gas measurement with ``BME680_HEATER_NOT_USED``. Profiles are written to
-the chip immediately.
+the chip immediately. Selecting a profile that was never configured returns
+``ESP_ERR_INVALID_STATE`` instead of silently turning the gas measurement off.
 
 Every gas reading carries two flags — the raw value is valid, and the heater was
 stable during the measurement. When either is missing the driver warns and
@@ -67,7 +70,8 @@ Pressure compensation uses the measured temperature of the same cycle, not this
 value. The ambient temperature kept in the descriptor is an input of the heater
 resistance calculation. It defaults to 25 °C and is never updated from the
 measured temperature automatically; ``bme680_set_ambient_temperature()`` stores a
-new value and rewrites the resistance of the configured heater profiles.
+new value in the range −40…85 °C and rewrites the resistance of the configured
+heater profiles. Values outside the range are rejected.
 
 Limitations
 -----------
