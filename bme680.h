@@ -10,7 +10,7 @@
  * 2. Redistributions in binary form must reproduce the above copyright notice,
  *    this list of conditions and the following disclaimer in the documentation
  *    and/or other materials provided with the distribution.
- * 3. Neither the name of the copyright holder nor the names of itscontributors
+ * 3. Neither the name of the copyright holder nor the names of its contributors
  *    may be used to endorse or promote products derived from this software without
  *    specific prior written permission.
  *
@@ -57,9 +57,11 @@ extern "C" {
 #define BME680_MAX_OVERFLOW_VAL      INT32_C(0x40000000) // overflow value used in pressure calculation (bme680_convert_pressure)
 
 #define BME680_HEATER_TEMP_MIN         200  //!< min. 200 degree Celsius
-#define BME680_HEATER_TEMP_MAX         400  //!< max. 200 degree Celsius
+#define BME680_HEATER_TEMP_MAX         400  //!< max. 400 degree Celsius
 #define BME680_HEATER_PROFILES         10   //!< max. 10 heater profiles 0 ... 9
 #define BME680_HEATER_NOT_USED         -1   //!< heater not used profile
+#define BME680_AMBIENT_TEMP_MIN        -40  //!< min. ambient temperature in degree Celsius
+#define BME680_AMBIENT_TEMP_MAX        85   //!< max. ambient temperature in degree Celsius
 
 /**
  * Fixed point sensor values (fixed THPG values)
@@ -130,7 +132,7 @@ typedef struct
     uint16_t heater_temperature[10];            //!< Heater temperature for G (default 320)
     uint16_t heater_duration[10];               //!< Heater duration for G (default 150)
 
-    int8_t ambient_temperature;                 //!< Ambient temperature for G (default 25)
+    int16_t ambient_temperature;                //!< Ambient temperature for G, -40 ... 85 (default 25)
 } bme680_settings_t;
 
 /**
@@ -349,12 +351,18 @@ esp_err_t bme680_measure_float(bme680_t *dev, bme680_values_float_t *results);
  * ::bme680_oversampling_rate_t. The default oversampling rate is 1.
  *
  * Please note: Use ::BME680_OSR_NONE to skip the corresponding measurement.
+ * The pressure and humidity compensation use the temperature of the same
+ * measurement cycle, therefore the temperature measurement can not be skipped
+ * while pressure or humidity is enabled: such a configuration is rejected with
+ * `ESP_ERR_INVALID_ARG`.
  *
  * @param dev Device descriptor
  * @param osr_t oversampling rate for temperature measurements
  * @param osr_p oversampling rate for pressure measurements
  * @param osr_h oversampling rate for humidity measurements
  * @return `ESP_OK` on success
+ * @return `ESP_ERR_INVALID_ARG` if the rates are invalid or temperature is
+ *         skipped while pressure or humidity is enabled
  */
 esp_err_t bme680_set_oversampling_rates(bme680_t *dev, bme680_oversampling_rate_t osr_t,
                                         bme680_oversampling_rate_t osr_p, bme680_oversampling_rate_t osr_h);
@@ -400,9 +408,11 @@ esp_err_t bme680_set_filter_size(bme680_t *dev, bme680_filter_size_t size);
  *
  * @param dev Device descriptor
  * @param profile heater profile 0 ... 9
- * @param temperature target temperature in degree Celsius
- * @param duration heating duration in milliseconds
+ * @param temperature target temperature in degree Celsius, 200 ... 400
+ * @param duration heating duration in milliseconds, 1 ... 4032
  * @return `ESP_OK` on success
+ * @return `ESP_ERR_INVALID_ARG` if the profile, the temperature or the
+ *         duration is out of range
  */
 esp_err_t bme680_set_heater_profile(bme680_t *dev, uint8_t profile, uint16_t temperature, uint16_t duration);
 
@@ -424,6 +434,8 @@ esp_err_t bme680_set_heater_profile(bme680_t *dev, uint8_t profile, uint16_t tem
  * @param dev Device descriptor
  * @param profile 0 ... 9 to activate or -1 to deactivate gas measure
  * @return `ESP_OK` on success
+ * @return `ESP_ERR_INVALID_STATE` if the profile has not been configured with
+ *         ::bme680_set_heater_profile()
  */
 esp_err_t bme680_use_heater_profile(bme680_t *dev, int8_t profile);
 
@@ -437,8 +449,9 @@ esp_err_t bme680_use_heater_profile(bme680_t *dev, int8_t profile);
  * is 25 degree Celsius.
  *
  * @param dev Device descriptor
- * @param temperature ambient temperature in degree Celsius
+ * @param temperature ambient temperature in degree Celsius, -40 ... 85
  * @return `ESP_OK` on success
+ * @return `ESP_ERR_INVALID_ARG` if the temperature is out of range
  */
 esp_err_t bme680_set_ambient_temperature(bme680_t *dev, int16_t temperature);
 
